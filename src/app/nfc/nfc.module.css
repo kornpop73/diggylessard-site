@@ -83,3 +83,9 @@
 .downloadPreview > p { margin-top:1.5rem; }
 
 .card:has(.downloadPreview) > .eyebrow { display:none; }
+
+/* Google's branded "Continue with Google" button (white variant). */
+.card button.googleButton { display:inline-flex; align-items:center; gap:10px; min-height:44px; padding:0 12px; border:1px solid #747775; border-radius:4px; background:#fff; color:#1f1f1f; font-family:Arial,sans-serif; font-size:14px; font-weight:500; }
+.googleButton img { flex:none; background:#fff; object-fit:contain; }
+.altSignup { margin:1.5rem 0; }
+.altSignup summary { cursor:pointer; color:#b39aff; margin-bottom:1rem; }

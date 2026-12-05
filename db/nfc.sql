@@ -46,3 +46,14 @@ CREATE TABLE IF NOT EXISTS nfc_song (
 );
 ALTER TABLE nfc_song ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON nfc_song FROM PUBLIC;
+
+-- Provider-verified fan identity (Google today; provider column leaves room for others).
+-- email_verified may be true only for a claim that carries a provider identity.
+ALTER TABLE nfc_fans DROP CONSTRAINT IF EXISTS nfc_fans_email_verified_check;
+ALTER TABLE nfc_fans ADD COLUMN IF NOT EXISTS identity_provider text;
+ALTER TABLE nfc_fans ADD COLUMN IF NOT EXISTS identity_subject text;
+ALTER TABLE nfc_fans DROP CONSTRAINT IF EXISTS nfc_fans_identity_check;
+ALTER TABLE nfc_fans ADD CONSTRAINT nfc_fans_identity_check CHECK ((identity_provider IS NULL AND identity_subject IS NULL) OR (identity_provider IS NOT NULL AND identity_subject IS NOT NULL AND identity_provider ~ '^[a-z][a-z0-9_-]{1,31}$' AND length(identity_subject) BETWEEN 1 AND 255));
+ALTER TABLE nfc_fans DROP CONSTRAINT IF EXISTS nfc_fans_verified_identity_check;
+ALTER TABLE nfc_fans ADD CONSTRAINT nfc_fans_verified_identity_check CHECK (email_verified = false OR identity_provider IS NOT NULL);
+CREATE INDEX IF NOT EXISTS nfc_fans_identity_idx ON nfc_fans(identity_provider, identity_subject) WHERE identity_provider IS NOT NULL;
