@@ -3,6 +3,7 @@ import { neon } from "@neondatabase/serverless";
 import { createHmac, randomUUID } from "node:crypto";
 import { tokenHash } from "./nfc-core";
 import { DISCLOSURE, DISCLOSURE_VERSION } from "./nfc-copy";
+import { FAN_IDENTITY_MIGRATION, type GoogleFan } from "./fan-google";
 
 type DbRow = Record<string, string> & { submitted?: boolean; active?: boolean };
 type Query = (strings: TemplateStringsArray, ...values: unknown[]) => Promise<DbRow[]>;
@@ -11,6 +12,7 @@ const localState = globalThis as typeof globalThis & {
   nfcLocalNameMigration?: Promise<unknown>;
   nfcLocalManualFanMigration?: Promise<unknown>;
   nfcLocalWrittenMigration?: Promise<unknown>;
+  nfcLocalIdentityMigration?: Promise<unknown>;
 };
 
 export function storageDescription() {
@@ -40,6 +42,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS nfc_fans_manual_email_unique ON nfc_fans(lower
       await localState.nfcLocalManualFanMigration;
       localState.nfcLocalWrittenMigration ??= db.exec("ALTER TABLE nfc_tags ADD COLUMN IF NOT EXISTS written_at timestamptz");
       await localState.nfcLocalWrittenMigration;
+      localState.nfcLocalIdentityMigration ??= db.exec(FAN_IDENTITY_MIGRATION);
+      await localState.nfcLocalIdentityMigration;
       const query = strings.reduce((text, part, index) => text + (index ? `$${index}` : "") + part, "");
       const result = await db.query(query, values);
       return result.rows as DbRow[];
@@ -78,6 +82,18 @@ export async function saveContact(token: string, name: string, email: string, in
   return rows.length > 0;
 }
 
+/** Atomically claims an active, unclaimed tag for a provider-verified fan. */
+export async function claimTagWithIdentity(token: string, provider: string, fan: GoogleFan, instagram: string | null) {
+  const sql = database();
+  const rows = await sql`WITH eligible AS (
+    SELECT id FROM nfc_tags WHERE token_hash = ${tokenHash(token)} AND active = true FOR SHARE
+    ) INSERT INTO nfc_fans (tag_id, name, email, instagram, disclosure, disclosure_version, email_verified, identity_provider, identity_subject)
+    SELECT id, ${fan.name}, ${fan.email}, ${instagram}, ${DISCLOSURE}, ${DISCLOSURE_VERSION}, true, ${provider}, ${fan.subject} FROM eligible
+    WHERE true
+    ON CONFLICT (tag_id) DO NOTHING RETURNING tag_id`;
+  return rows.length > 0;
+}
+
 export async function rateLimit(request: Request, scope: string, maximum: number) {
   const secret = process.env.NFC_AUTH_SECRET || process.env.NFC_ADMIN_PASSWORD;
   if (!secret || secret.length < 32) throw new Error("NFC admin is not configured");
@@ -98,7 +114,7 @@ export async function rateLimit(request: Request, scope: string, maximum: number
 export async function fanList() {
   const sql = database();
   return sql`SELECT t.id AS tag_id, f.id AS fan_id, t.active, t.written_at, COALESCE(t.created_at, f.submitted_at) AS created_at,
-    f.name, f.email, f.instagram, f.submitted_at, f.updated_at, f.updates_consent, f.disclosure_version, f.email_verified
+    f.name, f.email, f.instagram, f.submitted_at, f.updated_at, f.updates_consent, f.disclosure_version, f.email_verified, f.identity_provider
     FROM nfc_tags t FULL OUTER JOIN nfc_fans f ON f.tag_id = t.id
     ORDER BY COALESCE(f.submitted_at, t.created_at) DESC`;
 }
@@ -116,6 +132,7 @@ export async function editSignup(id: string, field: "name" | "email" | "instagra
     email = CASE WHEN ${field} = 'email' THEN ${value} ELSE email END,
     instagram = CASE WHEN ${field} = 'instagram' THEN ${value} ELSE instagram END,
     updates_consent = CASE WHEN ${field} = 'email' AND email IS DISTINCT FROM ${value} THEN false ELSE updates_consent END,
+    email_verified = CASE WHEN ${field} = 'email' AND email IS DISTINCT FROM ${value} THEN false ELSE email_verified END,
     updated_at = now() WHERE tag_id = ${id} RETURNING tag_id`;
   return rows.length > 0;
 }

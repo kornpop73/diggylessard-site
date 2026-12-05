@@ -22,7 +22,7 @@ test("only valid tag tokens are accepted and stored as fingerprints", () => {
   assert.notEqual(tokenHash("a".repeat(64)), "a".repeat(64));
 });
 
-test("database enforces one submission per registered tag and unverified status", async () => {
+test("database enforces one submission per registered tag and provider-backed verification", async () => {
   const db = new PGlite();
   try {
     await db.exec(await readFile(new URL("../db/nfc.sql", import.meta.url), "utf8"));
@@ -40,7 +40,11 @@ test("database enforces one submission per registered tag and unverified status"
     assert.equal(saved[0].email,"first@example.invalid");
     assert.equal(saved[0].email_verified,false);
     await assert.rejects(db.query(insert,[missing,"unknown@example.invalid",null]));
+    // Verified email requires a provider identity; typed signups stay unverified.
     await assert.rejects(db.query("UPDATE nfc_fans SET email_verified = true"));
+    await assert.rejects(db.query("UPDATE nfc_fans SET identity_provider = 'google'"));
+    await db.query("UPDATE nfc_fans SET email_verified = true, identity_provider = 'google', identity_subject = '1234567890'");
+    assert.equal((await db.query("SELECT email_verified FROM nfc_fans")).rows[0].email_verified, true);
     await assert.rejects(db.query("INSERT INTO nfc_tags (id,token_hash) VALUES ($1,$2)",[missing,tokenHash("a".repeat(64))]));
     await db.exec("CREATE ROLE nfc_public_test; SET ROLE nfc_public_test");
     await assert.rejects(db.query("SELECT email FROM nfc_fans"));
