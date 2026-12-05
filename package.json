@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:nfc": "node --test tests/nfc.test.mjs tests/admin-auth.test.mjs tests/fan-google.test.mjs",
+    "test:nfc": "node --test tests/nfc.test.mjs tests/admin-auth.test.mjs tests/fan-google.test.mjs tests/migrate-nfc.test.mjs",
     "nfc:local": "node scripts/local-nfc.mjs",
     "db:migrate": "node scripts/migrate-nfc.mjs",
     "auth:schema": "node scripts/generate-admin-schema.mjs"
